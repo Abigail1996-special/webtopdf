@@ -1,0 +1,59 @@
+name: Build Windows EXE
+
+# 태그(v*) push 또는 수동 실행 시 Windows 단일 실행파일(.exe)을 빌드한다.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests beautifulsoup4 pdfkit pyinstaller
+
+      - name: Install wkhtmltopdf (Chocolatey)
+        run: choco install wkhtmltopdf -y --no-progress
+
+      - name: Stage wkhtmltopdf for bundling
+        run: |
+          New-Item -ItemType Directory -Force -Path wkhtmltopdf/bin | Out-Null
+          Copy-Item "C:\Program Files\wkhtmltopdf\bin\*" -Destination wkhtmltopdf/bin -Recurse -Force
+          Get-ChildItem wkhtmltopdf/bin
+
+      - name: Build EXE (PyInstaller)
+        run: |
+          pyinstaller --onefile --name WebToPDF-cli `
+            --paths . `
+            --add-data "wkhtmltopdf;wkhtmltopdf" `
+            winbuild/entry.py
+
+      - name: Smoke test (--help)
+        run: ./dist/WebToPDF-cli.exe --help
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WebToPDF-cli-windows
+          path: dist/WebToPDF-cli.exe
+          if-no-files-found: error
+
+      - name: Attach to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/WebToPDF-cli.exe
