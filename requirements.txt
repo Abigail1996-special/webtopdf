@@ -1,5 +1,4 @@
 requests>=2.31
 beautifulsoup4>=4.12
 pdfkit>=1.0.0
-# 선택: wkhtmltopdf 없이 PDF를 생성하려면 weasyprint 사용
-# weasyprint>=60.0
+weasyprint>=60.0  # --engine weasyprint 사용 시 필요 (wkhtmltopdf 불필요)
