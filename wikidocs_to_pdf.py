@@ -16,6 +16,7 @@ PDF 엔진:
 """
 
 import argparse
+import re
 import sys
 import time
 
@@ -75,25 +76,56 @@ def make_session():
 
 
 def extract_toc(soup):
-    """좌측 네비게이션(목차)에서 '/숫자' 형태의 페이지 ID 리스트를 추출한다."""
-    selectors = [
-        ".list-group a.list-group-item",
-        "a.list-group-item",
-        "#toc a",
-        ".nav a",
-    ]
+    """좌측 네비게이션(목차)에서 페이지 ID 리스트를 추출한다.
+
+    wikidocs.net 현재 구조:
+      - <a class="list-group-item toc-item" data-id="367049" href="javascript:page(367049)">
+      - data-id 속성 또는 javascript:page(ID) 형태가 주로 사용됨
+    기존 /숫자 href 방식도 하위호환으로 지원.
+    """
     page_ids = []
-    for selector in selectors:
-        for link in soup.select(selector):
-            href = link.get("href")
-            if not href:
-                continue
-            clean_id = href.strip("/").split("/")[0].split("#")[0]
-            if clean_id.isdigit():
-                page_ids.append(clean_id)
+
+    # 1) 우선: data-id 속성 (현재 wikidocs TOC 구조)
+    data_id_selectors = [
+        ".list-group-toc a[data-id]",
+        ".list-group a[data-id]",
+        "a.toc-item[data-id]",
+        "a.list-group-item[data-id]",
+        "[data-id].toc-item",
+        "[data-id].list-group-item",
+    ]
+    for sel in data_id_selectors:
+        for el in soup.select(sel):
+            did = el.get("data-id")
+            if did and did.isdigit():
+                page_ids.append(did)
         if page_ids:
             break
-    # 중복 제거(순서 유지)
+
+    # 2) Fallback: href 또는 javascript:page(ID)
+    if not page_ids:
+        selectors = [
+            ".list-group a.list-group-item",
+            "a.list-group-item",
+            "#toc a",
+            ".nav a",
+            "a[href]",
+        ]
+        for selector in selectors:
+            for link in soup.select(selector):
+                href = link.get("href") or ""
+                # javascript:page(12345) 형태
+                m = re.search(r"page\((\d+)\)", href)
+                if m:
+                    page_ids.append(m.group(1))
+                    continue
+                clean_id = href.strip("/").split("/")[0].split("#")[0]
+                if clean_id.isdigit():
+                    page_ids.append(clean_id)
+            if page_ids:
+                break
+
+    # 중복 제거 (순서 유지)
     return list(dict.fromkeys(page_ids))
 
 
